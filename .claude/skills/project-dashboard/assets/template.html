@@ -55,7 +55,8 @@ h2.sec .en{color:var(--dim);font-size:12px;font-weight:400;margin-left:8px}
 /* ===== 表格 ===== */
 table{width:100%;border-collapse:collapse;background:var(--panel);border:1px solid var(--border);border-radius:10px;overflow:hidden;font-size:13px}
 .wrap{overflow-x:auto;border-radius:10px}
-th{background:var(--panel2);color:var(--muted);font-weight:600;text-align:left;padding:9px 12px;font-size:12px;border-bottom:1px solid var(--border2);white-space:nowrap;position:sticky;top:52px}
+th{background:var(--panel2);color:var(--muted);font-weight:600;text-align:left;padding:9px 12px;font-size:12px;border-bottom:1px solid var(--border2);white-space:nowrap}
+#ct th{position:sticky;top:52px}
 td{padding:9px 12px;border-bottom:1px solid var(--border);vertical-align:top}
 tr:last-child td{border-bottom:none}
 tr.click{cursor:pointer} tr.click:hover td{background:#161e2b}
@@ -141,6 +142,7 @@ th.sortable{cursor:pointer} th.sortable:hover{color:var(--amber)}
 <aside id="drawer"></aside>
 <div id="tip"></div>
 
+<script>__ECHARTS_JS__</script>
 <script>const DATA = __DATA_JSON__;</script>
 <script>
 "use strict";
@@ -202,6 +204,7 @@ $("#backdrop").onclick=closeDrawer;
 const TABS=[
   {id:"overview",label:"总览",fn:renderOverview},
   {id:"chain",label:"产业链地图",fn:renderChain},
+  {id:"capital",label:"资金链",fn:renderCapital},
   {id:"sub",label:"替代率地图",fn:renderSub},
   {id:"list",label:"公司清单",fn:renderList},
   {id:"scenario",label:"情景前瞻",fn:renderScenario},
@@ -341,6 +344,33 @@ function renderSub(root){
     c.addEventListener("mouseleave",()=>tip.style.opacity=0);});
 }
 
+/* ---------- 3b. 资金链矩阵 ---------- */
+function renderCapital(root){
+  const rows=DATA.capital_chain||[];
+  if(!rows.length){root.innerHTML=`<h2 class="sec">资金链矩阵</h2><div class="quote">data/capital_chain.csv 未找到</div>`;return;}
+  const lines=["美线","国内线","耦合点"].filter(l=>rows.some(r=>(r.line||"美线")===l));
+  const LC={"0-资本市场":"#94a3b8","1-模型层":"#f87171","2-算力租赁":"#fb923c","3-Hyperscaler":"#facc15","3-大厂运营商":"#facc15","4-芯片":"#4ade80","5-制造存储":"#22d3ee","6-A股链":"#a78bfa","6-A股海外链":"#a78bfa"};
+  const LN={"美线":"美元供养 · 扳机=FOMC/HY/AI债窗口","国内线":"人民币供养 · 扳机=政策/RASA/国内利率","耦合点":"两线相交：资金链分离、定价层耦合"};
+  root.innerHTML=`<h2 class="sec">资金链：七层负债/收入矩阵<span class="en">每层收入 = 下层 capex · 点击行看全字段</span></h2>
+  ${lines.map(ln=>{
+    const lrows=rows.filter(r=>(r.line||"美线")===ln);
+    const layers=[...new Set(lrows.map(r=>r.layer))];
+    return`<h2 class="sec" style="margin-top:18px">${esc(ln)}<span class="en">${esc(LN[ln]||"")}</span></h2>`+layers.map(l=>{
+    const rs=lrows.filter(r=>r.layer===l);
+    return`<h3 style="margin:14px 0 6px"><span class="dot" style="background:${LC[l]||"#94a3b8"};margin-right:6px"></span>${esc(l)} <span style="font-size:12px;color:#64748b">${rs.length} 节点</span></h3>
+    <div class="wrap"><table><tr><th>节点</th><th>收入端</th><th>年化收入</th><th>FCF/burn</th><th>有息负债/承诺</th><th>融资依赖</th><th>到期墙/触发</th><th>等级</th></tr>
+    ${rs.map(r=>`<tr data-i="${rows.indexOf(r)}" style="cursor:pointer"><td><b>${esc(r.node)}</b></td><td>${esc(r.rev_from)}</td><td>${esc(r.revenue)}</td><td>${esc(r.fcf)}</td><td>${esc(r.debt)}</td><td>${esc(r.funding)}</td><td>${esc(r.wall)}</td><td>${esc(r.evidence)}</td></tr>`).join("")}</table></div>`;}).join("");}).join("")}
+  <div class="note" style="margin-top:10px">断裂路径：扳机（加息/利差）→ 层2 CoreWeave 墙 → 层1 burn 续融 → 层3 2027/1 capex 指引 → 层4 DC 环比 → 层6 A 股订单（滞后 1-2 季）。规避 = 按此顺序反向配置。详见 09 文档。</div>`;
+  root.querySelectorAll("tr[data-i]").forEach(tr=>{
+    tr.addEventListener("click",()=>{
+      const r=rows[+tr.dataset.i];
+      const pairs=[["线",r.line],["层",r.layer],["节点",r.node],["收入端",r.rev_from],["客户集中度",r.concentration],["年化收入",r.revenue],["毛利率",r.gross],["OCF",r.ocf],["capex",r.capex],["FCF/burn",r.fcf],["有息负债/承诺",r.debt],["融资依赖度",r.funding],["到期墙/触发点",r.wall],["断裂机制",r.break_mech],["信源等级",r.evidence]];
+      $("#drawer").innerHTML=`<button class="x" onclick="closeDrawer()">✕</button><h3>${esc(r.node)}</h3><div class="sub2">${esc(r.layer)}</div><div class="kv">${pairs.map(([k,v])=>`<div class="k">${k}</div><div class="v">${v===""||v==null?"—":esc(v)}</div>`).join("")}</div>`;
+      $("#drawer").classList.add("on");$("#backdrop").classList.add("on");
+    });
+  });
+}
+
 /* ---------- 4. 公司清单 ---------- */
 const listState={q:"",layer:"",status:"",sort:"",dir:1};
 function renderList(root){
@@ -389,7 +419,7 @@ function renderScenario(root){
   const colors=["#10b981","#f59e0b","#ef4444"];
   const probs=S.list.map(s=>s.prob+(s.probHi?(s.probHi-s.prob)/2:0));
   root.innerHTML=`<h2 class="sec">SDLLMTK · LLM Token 价格指数<span class="en">收入侧先行指标（07 文档）</span></h2>
-  <div class="card" style="margin-bottom:8px">${lineChart(S.sdllmtk.map(p=>({x:p.date.split("-").slice(0,2).join("/"),y:p.value})),760,346,"#22d3ee",[{i:S.sdllmtk.length-1,text:"低于诞生基线 · -54%",dy:16}])}</div>
+  ${(window.echarts&&S.series&&S.series.length)?`<div class="card" style="margin-bottom:8px"><div style="display:flex;gap:6px;align-items:center;padding:8px 12px 0"><span style="font-size:12.5px;color:#94a3b8;font-weight:600">SDLLMTK 指数族（USD/M tokens）</span><span style="flex:1"></span><button id="sdSrcT" onclick="_sdSetSrc('ttsi')" title="TrakToken 开源复现（CC BY 4.0），2025-12 起全量" style="font:inherit;font-size:11px;padding:2px 10px;border-radius:8px;cursor:pointer;border:1px solid #334155;background:none;color:#94a3b8">TTSI</button><button id="sdSrcS" onclick="_sdSetSrc('sd')" title="Silicon Data 官方（Wayback+当日抓取）" style="font:inherit;font-size:11px;padding:2px 10px;border-radius:8px;cursor:pointer;border:1px solid #334155;background:none;color:#94a3b8">官方SD</button><span style="width:10px"></span><button id="sdGranD" onclick="_sdSetGran('d')" style="font:inherit;font-size:11px;padding:2px 10px;border-radius:8px;cursor:pointer;border:1px solid #334155;background:none;color:#94a3b8">日</button><button id="sdGranM" onclick="_sdSetGran('m')" style="font:inherit;font-size:11px;padding:2px 10px;border-radius:8px;cursor:pointer;border:1px solid #334155;background:none;color:#94a3b8">月</button></div><div id="sdllmtkChart" style="height:360px;width:100%"></div></div>`:`<div class="card" style="margin-bottom:8px">${lineChart(S.sdllmtk.map(p=>({x:p.date.split("-").slice(0,2).join("/"),y:p.value})),760,346,"#22d3ee",[])}</div>`}
   <div class="note">支出加权价格指数（非总支出）：跌破诞生基线 = 2026 涨幅全部回吐；下跌减速（-9.1%→-1.3%/周）= 待验证的 Jevons / 收入通缩分水岭。</div>
   <h2 class="sec">加息 × 盈利 miss：三档情景<span class="en">前瞻 12 个月</span></h2>
   <div class="tree">
@@ -410,14 +440,68 @@ function renderScenario(root){
   <div class="tl">${S.timeline.map(r=>`<div class="ev"><span class="d">${esc(strip(r[0]))}</span> — <b>${esc(strip(r[1]))}</b><br><span class="small">${esc(strip(r[2]))}</span></div>`).join("")}</div>
   <h2 class="sec">可证伪的前瞻判断<span class="en">点击循环：待验证 → 成立 → 失效（存本地）</span></h2>
   <div class="wrap"><table><tr><th>#</th><th>判断</th><th>主观概率</th><th>失效条件</th><th>状态</th></tr>
-  ${S.predictions.map((r)=>{const k=encodeURIComponent(strip(r[1]).slice(0,40));const st=predStates()[k]||0;
+  ${S.predictions.slice(1).map((r)=>{const k=encodeURIComponent(strip(r[1]).slice(0,40));const st=predStates()[k]||0;
     return`<tr class="pred" onclick="cyclePred('${k}')"><td class="num">${esc(strip(r[0]))}</td><td>${esc(strip(r[1]))}</td><td class="num">${esc(strip(r[2]))}</td><td class="small">${esc(strip(r[3]))}</td><td><span class="st p${st}">${["待验证","成立","失效"][st]}</span></td></tr>`;}).join("")}
   </table></div>
   ${(S.addons||[]).map(a=>`<h2 class="sec">监控增补 · ${esc(strip(a.title))}<span class="en">${esc(a.date)}</span></h2>
   <div class="wrap"><table><tr>${a.rows[0].map(h=>`<th>${esc(strip(h))}</th>`).join("")}</tr>
   ${a.rows.slice(1).map(r=>`<tr>${r.map(c=>`<td>${esc(strip(c))}</td>`).join("")}</tr>`).join("")}</table></div>`).join("")}`;
+
+  // SDLLMTK ECharts（真时间序列；日/月双粒度；setTimeout 启动防后台 rAF 暂停）
+  const sdFallback=()=>{const el=document.getElementById("sdllmtkChart");
+    if(el)el.outerHTML=`<div style="height:346px">${lineChart(S.series.filter(p=>p.main!=null).map(p=>({x:p.date.slice(5),y:p.main})),760,346,"#22d3ee",[])}</div>`;};
+  window._sdGran=window._sdGran||"m";
+  window._sdSrc=window._sdSrc||"ttsi";
+  window._sdSetGran=g=>{window._sdGran=g;if(window._sdBoot)window._sdBoot();};
+  window._sdSetSrc=g=>{window._sdSrc=g;if(window._sdBoot)window._sdBoot();};
+  const sdChartBoot=()=>{
+    const el=document.getElementById("sdllmtkChart");
+    if(!el)return;
+    if(el.clientWidth===0){setTimeout(sdChartBoot,100);return;}
+    try{
+      if(window._sdChart)window._sdChart.dispose();
+      const c=window.echarts.init(el);window._sdChart=c;window._sdBoot=sdChartBoot;
+      const base=(extra)=>Object.assign({
+        tooltip:{trigger:"axis"},
+        legend:{data:extra.leg||["混合（SDLLMTK）","闭源（Proprietary）","开源（Open LLM）"],textStyle:{color:"#94a3b8",fontSize:11}},
+        grid:{left:44,right:16,top:34,bottom:28}},extra);
+      const seriesDef=(data,useT)=>[
+        {name:useT?"全市场（TTSI）":"混合（SDLLMTK）",type:"line",symbolSize:useT?3:6,connectNulls:false,lineStyle:{width:2},itemStyle:{color:"#22d3ee"},
+         markLine:useT?undefined:{symbol:"none",silent:true,lineStyle:{type:"dashed",color:"#f87171",width:1},label:{color:"#f87171",fontSize:10,formatter:"$0.80 触发线"},data:[{yAxis:0.80}]},data:data.main},
+        {name:useT?"闭源前沿（TTSI-F）":"闭源（Proprietary）",type:"line",symbolSize:useT?3:5,connectNulls:false,lineStyle:{width:1.5,opacity:.85},itemStyle:{color:"#facc15"},data:data.cs},
+        {name:useT?"开源权重（TTSI-O）":"开源（Open LLM）",type:"line",symbolSize:useT?3:5,connectNulls:false,lineStyle:{width:1.5,opacity:.85},itemStyle:{color:"#a78bfa"},data:data.sub}];
+      const mkOpt=()=>{
+        const useT=window._sdSrc==="ttsi"&&S.ttsi&&S.ttsi.length;
+        const pts=useT?S.ttsi:S.series;
+        if(window._sdGran==="m"){
+          const byM={};
+          pts.forEach(p=>{const k=p.date.slice(0,7);["main","cs","sub"].forEach(f=>{if(p[f]!=null){(byM[k]=byM[k]||{main:[],cs:[],sub:[]})[f].push(p[f]);}});});
+          const months=Object.keys(byM).sort();
+          const avg=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:null;
+          const data={main:[],cs:[],sub:[]};
+          months.forEach(m=>{["main","cs","sub"].forEach(f=>data[f].push(avg(byM[m][f])));});
+          return base({xAxis:{type:"category",data:months.map(m=>m.replace(/^\d{4}-/,"")+"月"),axisLabel:{color:"#64748b",fontSize:10}},
+                       yAxis:{type:"value",axisLabel:{color:"#64748b",fontSize:10},splitLine:{lineStyle:{color:"#1f2937"}}},
+                       series:seriesDef(data,useT),leg:["全市场（TTSI）","闭源前沿（TTSI-F）","开源权重（TTSI-O）"]});
+        }
+        const mk=f=>pts.filter(p=>p[f]!=null).map(p=>[p.date,p[f]]);
+        return base({xAxis:{type:"time",axisLabel:{color:"#64748b",fontSize:10},splitLine:{lineStyle:{color:"#1f2937"}}},
+                     yAxis:{type:"value",axisLabel:{color:"#64748b",fontSize:10},splitLine:{lineStyle:{color:"#1f2937"}}},
+                     dataZoom:[{type:"inside"}],
+                     series:seriesDef({main:mk("main"),cs:mk("cs"),sub:mk("sub")},useT),leg:useT?["全市场（TTSI）","闭源前沿（TTSI-F）","开源权重（TTSI-O）"]:["混合（SDLLMTK）","闭源（Proprietary）","开源（Open LLM）"]});
+      };
+      c.setOption(mkOpt());c.resize();
+      ["D","M"].forEach(k=>{const b=document.getElementById("sdGran"+k);if(b)b.style.background=(window._sdGran===k.toLowerCase())?"#1e293b":"none";});
+      ["T","S"].forEach(k=>{const b=document.getElementById("sdSrc"+k);if(b)b.style.background=(window._sdSrc===(k==="T"?"ttsi":"sd"))?"#1e293b":"none";});
+    }catch(e){console.warn("ECharts 初始化失败，回退 SVG：",e);sdFallback();}
+  };
+  const sdChartBootGuarded=()=>{if(!(window.echarts&&S.series&&S.series.length))return;sdChartBoot();};
+  setTimeout(sdChartBootGuarded,60);
 }
-function cyclePred(k){const s=predStates();s[k]=((s[k]||0)+1)%3;localStorage.setItem(PKEY,JSON.stringify(s));const y=window.scrollY;switchTab();window.scrollTo(0,y);}
+
+function cyclePred(k){const s=predStates();s[k]=((s[k]||0)+1)%3;localStorage.setItem(PKEY,JSON.stringify(s));const y=window.scrollY;switchTab();window.scrollTo(0,y);
+
+}
 
 /* ---------- 6. 宏观行情 ---------- */
 function renderMacro(root){

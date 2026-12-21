@@ -26,6 +26,9 @@ python3 scripts/fetch_fred.py --outdir <项目>/data/market_data
 
 # 行情快照（默认：A股算力双链 + 美股芯片vs超大规模厂商，可自定义）
 python3 scripts/fetch_quotes.py --mode both --outdir <项目>/data/market_data
+
+# SDLLMTK Token 价格指数（Silicon Data 页面内嵌序列；只回最近 8 天，本地逐日累积）
+python3 scripts/fetch_sdllmtk.py --outdir <项目>/data/market_data
 ```
 
 脚本输出 markdown 面板，触发器状态（🟢正常/⏳测试中/🔴已触发）见 `references/triggers.md`。
@@ -96,4 +99,4 @@ API 覆盖不了的要搜：机构原始报告口径、公司财报 capex/FCF、
 ## 信源清单（全链接）
 ```
 
-归档约定：报告存入项目目录（如 `05_观点核验_<主题>_<日期>.md`），原始 CSV 存 `data/market_data/`，后续轮次以"第 N 轮"追加而非覆盖，保留判断演化轨迹。
+归档约定（2026-12-14 大手术后）：repo 已重组为双线目录结构——**美线/、国内线/、耦合点/** + `00_总纲_风险框架.md`。新核验结论按线并入对应监控文档（美线宏观→`美线/10_扳机监控.md`、模型层→`美线/11_本体监控_模型层单位经济.md`、政策→`国内线/20_政策与扳机.md`、决策与规避→`耦合点/30_传导与规避.md`），以"第 N 轮/日期更新"追加而非覆盖；原始 CSV 存 `data/market_data/`；信源入 `data/SOURCES.md`。

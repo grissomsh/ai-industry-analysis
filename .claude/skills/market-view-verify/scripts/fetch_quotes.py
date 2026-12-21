@@ -32,7 +32,7 @@ US_HYPERSCALERS = ["MSFT", "GOOGL", "AMZN", "META"]  # 买家: 超大规模厂�
 
 
 def cn_quotes(codes: list[str]) -> str:
-    """腾讯行情: GBK 编码; 字段 f[3]现价 f[32]涨跌% f[39]PE-TTM f[44]流通市值 f[45]总市值(亿)。"""
+    """腾讯行情: GBK 编码; 字段 f[3]现价 f[32]涨跌% f[38]换手率% f[39]PE-TTM f[44]流通市值 f[45]总市值(亿)。"""
     url = "https://qt.gtimg.cn/q=" + ",".join(codes)
     r = requests.get(url, timeout=20, headers=UA)
     r.encoding = "gbk"
@@ -44,15 +44,15 @@ def cn_quotes(codes: list[str]) -> str:
         try:
             rows.append({
                 "code": m.group(1), "name": f[1], "price": float(f[3]),
-                "pct": float(f[32]), "pe": f[39] or "-", "mcap": f[45] or "-",
+                "pct": float(f[32]), "pe": f[39] or "-", "mcap": f[45] or "-", "turnover": f[38] or "-",
             })
         except (ValueError, IndexError):
             continue
     if not rows:
         return "⚠️ A股行情拉取失败（腾讯接口）\n"
-    lines = ["| 代码 | 公司 | 现价 | 今日涨跌 | PE-TTM | 总市值(亿) |", "|---|---|---|---|---|---|"]
+    lines = ["| 代码 | 公司 | 现价 | 今日涨跌 | 换手率 | PE-TTM | 总市值(亿) |", "|---|---|---|---|---|---|---|"]
     for x in rows:
-        lines.append(f"| {x['code']} | {x['name']} | {x['price']:.2f} | {x['pct']:+.2f}% | {x['pe']} | {x['mcap']} |")
+        lines.append(f"| {x['code']} | {x['name']} | {x['price']:.2f} | {x['pct']:+.2f}% | {x['turnover']}% | {x['pe']} | {x['mcap']} |")
     return "\n".join(lines) + "\n"
 
 

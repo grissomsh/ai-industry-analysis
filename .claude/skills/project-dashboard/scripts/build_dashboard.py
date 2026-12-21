@@ -106,6 +106,34 @@ def load_companies(root):
             })
     return out
 
+# ---------- 1b. capital_chain.csv（资金链矩阵，09 文档数据表） ----------
+
+def load_capital_chain(root):
+    path = os.path.join(root, "data", "capital_chain.csv")
+    if not os.path.exists(path):
+        return []
+    out = []
+    with open(path, encoding="utf-8") as f:
+        for r in csv.DictReader(f):
+            out.append({
+                "line": r.get("线", "").strip(),
+                "layer": r.get("层", "").strip(),
+                "node": r.get("节点", "").strip(),
+                "rev_from": r.get("收入端", "").strip(),
+                "concentration": r.get("客户集中度", "").strip(),
+                "revenue": r.get("年化收入", "").strip(),
+                "gross": r.get("毛利率", "").strip(),
+                "ocf": r.get("OCF", "").strip(),
+                "capex": r.get("capex", "").strip(),
+                "fcf": r.get("FCF或burn", "").strip(),
+                "debt": r.get("有息负债或承诺", "").strip(),
+                "funding": r.get("融资依赖度", "").strip(),
+                "wall": r.get("到期墙或触发点", "").strip(),
+                "break_mech": r.get("断裂机制", "").strip(),
+                "evidence": r.get("信源等级", "").strip(),
+            })
+    return out
+
 def build_chain(companies):
     layers, layer_idx = [], {}
     for i, c in enumerate(companies):
@@ -253,11 +281,12 @@ def load_quotes(root):
 # ---------- 4. 文档（03/06/07） ----------
 
 def find_doc(root, prefix):
-    hits = glob.glob(os.path.join(root, f"{prefix}_*.md"))
+    hits = glob.glob(os.path.join(root, f"{prefix}_*.md")) or \
+           glob.glob(os.path.join(root, "**", f"{prefix}_*.md"), recursive=True)
     return hits[0] if hits else None
 
 def load_doc03(root):
-    p = find_doc(root, "03")
+    p = find_doc(root, "21")
     if not p:
         return {}
     t = read(p)
@@ -282,8 +311,38 @@ def load_doc06(root):
         "verdict_text": vm.group(1).strip() if vm else "",
     }
 
+def load_sdllmtk_series(root):
+    """data/market_data/SDLLMTK.csv → [{date, main, cs, sub}, ...]（ECharts 用真时间序列）"""
+    path = os.path.join(root, "data", "market_data", "SDLLMTK.csv")
+    if not os.path.exists(path):
+        return []
+    out = []
+    with open(path, encoding="utf-8") as f:
+        for r in csv.DictReader(f):
+            out.append({"date": r["date"],
+                        "main": float(r["sdllmtk"]) if r.get("sdllmtk") else None,
+                        "cs": float(r["sdllmcs"]) if r.get("sdllmcs") else None,
+                        "sub": float(r["sub_other"]) if r.get("sub_other") else None})
+    return out
+
+def load_ttsi_series(root):
+    """data/market_data/TTSI.csv → [{date, main, cs, sub, premium}, ...]（TrakToken 复现指数，CC BY 4.0）"""
+    path = os.path.join(root, "data", "market_data", "TTSI.csv")
+    if not os.path.exists(path):
+        return []
+    out = []
+    with open(path, encoding="utf-8") as f:
+        for r in csv.DictReader(f):
+            try:
+                out.append({"date": r["date"], "main": float(r["all"]),
+                            "cs": float(r["frontier"]), "sub": float(r["open"]),
+                            "premium": float(r["premium"]) if r.get("premium") else None})
+            except (ValueError, KeyError):
+                continue
+    return out
+
 def load_doc07(root):
-    p = find_doc(root, "07")
+    p = find_doc(root, "30")
     if not p:
         return {}
     t = read(p)
@@ -329,19 +388,23 @@ def main():
     companies = load_companies(root)
     if not companies:
         sys.exit("❌ data/companies.csv 解析为空，检查文件与列名")
+    capital = load_capital_chain(root)
     fred = load_fred(root)
     macro = load_macro(root)
     quotes = load_quotes(root)
     sub = load_doc03(root)
-    causal = load_doc06(root)
+    causal = {}  # 06 已拆解并入 美/10（2026-12-14 大手术），面板退役
     scen = load_doc07(root)
     scen["addons"] = scen.pop("addons", [])
+    scen["series"] = load_sdllmtk_series(root)
+    scen["ttsi"] = load_ttsi_series(root)
 
     payload = {
         "meta": {"generated_at": datetime.now().strftime("%Y-%m-%d %H:%M"),
                  "source_repo": os.path.basename(root)},
         "companies": companies,
         "chain": build_chain(companies),
+        "capital_chain": capital,
         "fred": fred,
         "macro": macro,
         "quotes": quotes,
@@ -352,6 +415,9 @@ def main():
 
     skill_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     template = read(os.path.join(skill_dir, "assets", "template.html"))
+    echarts_path = os.path.join(skill_dir, "assets", "echarts.min.js")
+    if os.path.exists(echarts_path) and "__ECHARTS_JS__" in template:
+        template = template.replace("__ECHARTS_JS__", read(echarts_path))
     js = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
     html = template.replace("__DATA_JSON__", js)
     if "__DATA_JSON__" in html:
@@ -364,13 +430,13 @@ def main():
     with open(out, "w", encoding="utf-8") as f:
         f.write(html)
 
-    n_tables = sum(len(v) > 0 for v in sub.values()) + len(causal) + len(scen)
+    n_tables = sum(len(v) > 0 for v in sub.values()) + len(scen)
     print(f"✅ {out}  ({os.path.getsize(out)/1024:.0f} KB)")
     print(f"   公司 {len(companies)} | 赛道 {sum(len(l['tracks']) for l in payload['chain'])} | "
-          f"FRED {len(fred)} 序列 | 触发器 {len(macro['sections'])} | 行情组 {len(quotes)} | 文档表 {n_tables}")
+          f"资金链 {len(capital)} 节点 | FRED {len(fred)} 序列 | 触发器 {len(macro['sections'])} | 行情组 {len(quotes)} | 文档表 {n_tables}")
     for name, val in [("03 设备表", sub.get("equipment")), ("03 A类", sub.get("aClass")),
                       ("03 B类", sub.get("bClass")), ("03 C类", sub.get("cClass")),
-                      ("03 跟踪", sub.get("tracking")), ("06 链环", causal.get("chain")),
+                      ("03 跟踪", sub.get("tracking")),
                       ("07 SDLLMTK", scen.get("sdllmtk")), ("07 情景", scen.get("list")),
                       ("07 预测", scen.get("predictions")), ("07 增补", scen.get("addons"))]:
         n = len(val) if val else 0

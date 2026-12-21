@@ -40,3 +40,32 @@ python3 .claude/skills/project-dashboard/scripts/build_dashboard.py --open
 
 - 输出为纯静态单文件，双击以 `file://` 直接打开（无 fetch、无 CDN、无 CORS 依赖），可直接分发
 - 改 `assets/template.html` 后需**重跑生成器**才生效（模板不会热更新到已生成文件）
+
+## 数据契约补充：capital_chain.csv（资金链矩阵，2026-12-14）
+
+`data/capital_chain.csv`（可选，缺失时仪表盘自动隐藏该标签页的数据并提示）：09 文档的七层资金链主表，
+列：`层,节点,收入端,客户集中度,年化收入,毛利率,OCF,capex,FCF或burn,有息负债或承诺,融资依赖度,到期墙或触发点,断裂机制,信源等级,备注`。
+层取值：`0-资本市场 / 1-模型层 / 2-算力租赁 / 3-Hyperscaler / 4-芯片 / 5-制造存储 / 6-A股链`。
+渲染为"资金链"标签页：按层分组的负债/收入表 + 行点击展开全字段抽屉。空表时 `load_capital_chain` 返回 `[]`，标签页显示缺文件提示，不影响其他面板。
+
+## ECharts 图表（2026-12-16）
+
+`assets/echarts.min.js`（v5.5.1，~1MB）构建时内联进单文件 HTML（保持离线自包含，体积 245KB→1.25MB）。
+情景前瞻页的 SDLLMTK 图已改用 ECharts 真时间序列：数据源 `data/market_data/SDLLMTK.csv`（date/sdllmtk/sdllmcs/sub_other，
+由 market-view-verify 的 fetch_sdllmtk.py 生成与累积），含 $0.80 触发线标注、真空段自动断线（connectNulls:false）、dataZoom。
+模板保留旧 SVG lineChart 作为 echarts 资产缺失时的回退。更新链路：fetch_sdllmtk.py → CSV → build_dashboard.py。
+
+## 真实 Chrome 诊断工具（2026-12-16 踩坑后新增）
+
+`scripts/diagnose_real_chrome.mjs`：经 CDP 启动真实（非无头）Chrome 加载仪表盘，抓执行轨迹
+（页面内 `window._sdLog`）、加载期异常、canvas 尺寸。**图表/脚本类模板改动必须用它验收**——无头模式的
+virtual-time 会推进定时器与渲染，掩盖"代码在错误作用域/后台暂停 rAF"类问题（2026-12-16 实录：代码被
+rfind('}') 盲插进点击处理函数，无头截图正常、真实 Chrome 死代码）。模板插入代码的纪律：禁止按"最后
+一个 }"定位，必须打印函数区间核验作用域。
+
+## TTSI 数据源（2026-12-16 新增）
+
+`data/market_data/TTSI.csv`：TrakToken 开源复现指数（SDLLMTK 复刻，**CC BY 4.0**），由 market-view-verify 的
+`fetch_ttsi.py` 抓取 traktoken.com/spend-index 的 RSC 流获得——**2025-12-01 起全量日频**（含全市场/闭源前沿/开源
+权重/前沿溢价/CPI-per-IQ，377+ 日）。口径：独立复现篮子，绝对水平与官方 SDLLMTK 有差异，趋势拐点一致，勿混用绝对值；
+早期（2026-03 前）flags=price_extrapolated 为外推价。情景页图表有 数据源（TTSI/官方SD）×粒度（日/月）双切换。
